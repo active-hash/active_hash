@@ -260,6 +260,97 @@ unless SKIP_ACTIVE_RECORD
         end
       end
 
+      context "with a :through option on an ActiveHash model" do
+        before do
+          define_book_classes
+          define_ephemeral_class(:Country, ActiveHash::Base) do
+            include ActiveHash::Associations
+          end
+          Author.field :country_id
+          Country.has_many :authors
+        end
+
+        context "through a has_many on the join model" do
+          context "with default options" do
+            before do
+              Author.create :id => 1, :country_id => 1
+              Author.create :id => 2, :country_id => 1
+              Author.create :id => 3, :country_id => 2
+              @book_1 = Book.create! :author_id => 1, :published => true
+              @book_2 = Book.create! :author_id => 2, :published => false
+              @book_3 = Book.create! :author_id => 3, :published => true
+              Author.has_many :books
+              Country.has_many :books, through: :authors
+            end
+
+            it "find the correct records" do
+              country = Country.create :id => 1
+              expect(country.books).to eq([@book_1, @book_2])
+            end
+
+            it "return a scope so that we can apply further scopes" do
+              country = Country.create :id => 1
+              expect(country.books.published).to eq([@book_1])
+            end
+
+            it "only uses 1 query" do
+              country = Country.create :id => 1
+              expect(Book).to receive(:where).with(author_id: [1, 2]).once.and_call_original
+              country.books.to_a
+            end
+          end
+        end
+
+        context "through a belongs_to with a class_name option on the join model" do
+          before do
+            @book_1 = Book.create!
+            @book_2 = Book.create!
+            @book_3 = Book.create!
+            Author.belongs_to :favorite_book, :class_name => "Book"
+            Author.create :id => 1, :country_id => 1, :favorite_book_id => @book_1.id
+            Author.create :id => 2, :country_id => 1, :favorite_book_id => @book_2.id
+            Author.create :id => 3, :country_id => 2, :favorite_book_id => @book_3.id
+            Country.has_many :favorite_books, through: :authors
+          end
+
+          it "find the correct records" do
+            country = Country.create :id => 1
+            expect(country.favorite_books).to eq([@book_1, @book_2])
+          end
+
+          it "only uses 1 query" do
+            country = Country.create :id => 1
+            expect(Book).to receive(:where).with(id: [@book_1.id, @book_2.id]).once.and_call_original
+            country.favorite_books.to_a
+          end
+        end
+
+        context "with no join records" do
+          before do
+            Book.create! :author_id => 1
+            Author.has_many :books
+            Country.has_many :books, through: :authors
+          end
+
+          it "finds no records" do
+            country = Country.create :id => 1
+            expect(country.books).to be_empty
+          end
+        end
+
+        context "with an ActiveRecord join model" do
+          before do
+            Author.has_many :books
+            Author.has_many :pages, through: :books
+          end
+
+          it "raises an ArgumentError" do
+            author = Author.create :id => 1
+            expect { author.pages }.to raise_error(ArgumentError, "has_many :through supports only ActiveHash join models")
+          end
+        end
+      end
+
       describe ":through" do
         before { define_doctor_classes }
 
