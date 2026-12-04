@@ -141,6 +141,14 @@ module ActiveHash
 
     module Methods
       def has_many(association_id, options = {})
+        define_method("#{association_id.to_s.underscore.singularize}_ids") do
+          public_send(association_id).map(&:id)
+        end
+
+        return has_many_through(association_id, options) if options[:through]
+
+        has_many_options[association_id.to_s] = options
+
         define_method(association_id) do
           options = {
             :class_name => association_id.to_s.classify,
@@ -159,10 +167,6 @@ module ActiveHash
           else
             klass.where(foreign_key => primary_key_value)
           end
-        end
-
-        define_method("#{association_id.to_s.underscore.singularize}_ids") do
-          public_send(association_id).map(&:id)
         end
       end
 
@@ -191,6 +195,7 @@ module ActiveHash
         }.merge(options)
 
         field options[:foreign_key].to_sym
+        belongs_to_options[association_id.to_s] = options
 
         define_method(association_id) do
           options[:class_name].safe_constantize.send("find_by_#{options[:primary_key]}", send(options[:foreign_key]))
@@ -199,6 +204,38 @@ module ActiveHash
         define_method("#{association_id}=") do |new_value|
           attributes[options[:foreign_key].to_sym] = new_value ? new_value.send(options[:primary_key]) : nil
         end
+      end
+
+      private
+
+      def has_many_through(association_id, options)
+        source = (options[:source] || association_id).to_s
+
+        define_method(association_id) do
+          join_models = send(options[:through])
+          join_model_class = join_models.klass
+          raise ArgumentError, "has_many :through supports only ActiveHash join models" unless join_model_class.respond_to?(:has_many_options, true)
+
+          if (belongs_to = join_model_class.send(:belongs_to_options)[source.singularize])
+            klass = (options[:class_name] || belongs_to[:class_name]).safe_constantize
+            klass.where(belongs_to[:primary_key].to_sym => join_models.map { |jm| jm.send(belongs_to[:foreign_key]) })
+          elsif (has_many = join_model_class.send(:has_many_options)[source])
+            klass = (options[:class_name] || has_many[:class_name] || source.classify).safe_constantize
+            foreign_key = (has_many[:foreign_key] || join_model_class.to_s.foreign_key).to_sym
+            primary_key = has_many[:primary_key] || join_model_class.primary_key
+            klass.where(foreign_key => join_models.map { |jm| jm.send(primary_key) })
+          else
+            raise ArgumentError, "Could not find the source association :#{source} on #{join_model_class}"
+          end
+        end
+      end
+
+      def has_many_options
+        @has_many_options ||= {}
+      end
+
+      def belongs_to_options
+        @belongs_to_options ||= {}
       end
     end
 
