@@ -205,7 +205,7 @@ module ActiveHash
         field_name = field_name.to_sym
         validate_field(field_name)
 
-        field_names << field_name
+        field_names << field_name unless field_names.include?(field_name)
 
         add_default_value(field_name, options[:default]) if options.key?(:default)
         define_getter_method(field_name, options[:default])
