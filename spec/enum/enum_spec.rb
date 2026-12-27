@@ -28,6 +28,16 @@ describe ActiveHash::Base, "enum" do
   end
 
   describe "#enum_accessor" do
+    it "keeps field names unique when reloading existing data" do
+      sport = Class.new(ActiveHash::Base) do
+        self.data = [{:key => "tennis", :category => "ball"}]
+        include ActiveHash::Enum
+        enum_accessor :key
+      end
+
+      expect(sport.field_names).to eq([:key, :category])
+    end
+
     it "can use a custom method" do
       expect(Borough::BROOKLYN).to eq(Borough.find_by_name("Brooklyn"))
     end
