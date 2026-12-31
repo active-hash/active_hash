@@ -367,6 +367,20 @@ module ActiveHash
         false
       end
 
+      # Needed for ActiveRecord associations since rails/rails#59120
+      def schema_context
+        self
+      end
+      alias_method :current_schema_context, :schema_context
+
+      def primary_key_definition
+        ActiveRecord::Key.for(primary_key)
+      end
+
+      def resolve_alias(name)
+        name
+      end
+
       def reload
         reset_record_index
         self.data = _data

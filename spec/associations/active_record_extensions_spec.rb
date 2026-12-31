@@ -477,6 +477,15 @@ unless SKIP_ACTIVE_RECORD
           end
         end
 
+        if ActiveRecord.version >= Gem::Version.new("8.1")
+          it "can be used in where more than once" do
+            School.belongs_to_active_hash :city
+            city = City.create
+            school = School.create! :city_id => city.id
+            2.times { expect(School.where(city: city)).to eq([school]) }
+          end
+        end
+
         it "finds active record metadata for this association" do
           School.belongs_to_active_hash :city
           association = School.reflect_on_association(:city)
